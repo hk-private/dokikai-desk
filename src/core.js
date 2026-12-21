@@ -49,4 +49,37 @@ function hashPin(pin, salt, sha256hex) {
   return sha256hex(salt + ':' + pin);
 }
 
-if (typeof module !== 'undefined') module.exports = { LIMITS: LIMITS, normalizeName: normalizeName, validateName: validateName, validatePin: validatePin, validateText: validateText, validateAnswer: validateAnswer, validateProfile: validateProfile, hashPin: hashPin };
+function tally(answers, dateIds) {
+  var r = { skip: [], dates: {} };
+  dateIds.forEach(function (d) { r.dates[d] = { 1: [], 2: [], 3: [], 4: [] }; });
+  (answers || []).forEach(function (a) {
+    if (a.skip) { r.skip.push(a.memberId); return; }
+    dateIds.forEach(function (d) { var v = Number(a[d]); if (r.dates[d][v]) r.dates[d][v].push(a.memberId); });
+  });
+  return r;
+}
+
+function listMembers(members, updates, sort) {
+  var last = {}, count = {};
+  (updates || []).forEach(function (u) {
+    count[u.memberId] = (count[u.memberId] || 0) + 1;
+    if (!last[u.memberId] || u.createdAt > last[u.memberId]) last[u.memberId] = u.createdAt;
+  });
+  var list = (members || []).filter(function (m) { return m.now || m.area || m.bio || count[m.id]; })
+    .map(function (m) {
+      var l = m.updatedAt || '';
+      if (last[m.id] && last[m.id] > l) l = last[m.id];
+      var o = {}; for (var k in m) o[k] = m[k]; o.lastAt = l; return o;
+    });
+  if (sort === 'abc') list.sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+  else list.sort(function (a, b) { return a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0; });
+  return list;
+}
+
+function isNew(iso, now) {
+  if (!iso) return false;
+  var t = new Date(iso).getTime();
+  return !isNaN(t) && now.getTime() - t <= 7 * 864e5;
+}
+
+if (typeof module !== 'undefined') module.exports = { tally: tally, listMembers: listMembers, isNew: isNew, LIMITS: LIMITS, normalizeName: normalizeName, validateName: validateName, validatePin: validatePin, validateText: validateText, validateAnswer: validateAnswer, validateProfile: validateProfile, hashPin: hashPin };
