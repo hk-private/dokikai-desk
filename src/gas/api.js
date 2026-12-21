@@ -21,8 +21,9 @@ function issueToken(store, env, m) {
   return t;
 }
 
+function truthy(v) { return v === true || v === 'true' || v === 'TRUE'; }
 function publicAnswer(a) {
-  return { memberId: a.memberId, skip: !!a.skip, d1: Number(a.d1) || 0, d1when: a.d1when || '', d2: Number(a.d2) || 0, d2when: a.d2when || '', comment: a.comment || '', final: a.final === '' || a.final == null ? null : a.final === true || a.final === 'true', finalAfter: a.finalAfter === true || a.finalAfter === 'true', updatedAt: a.updatedAt || '' };
+  return { memberId: a.memberId, skip: truthy(a.skip), d1: Number(a.d1) || 0, d1when: a.d1when || '', d2: Number(a.d2) || 0, d2when: a.d2when || '', comment: a.comment || '', final: a.final === '' || a.final == null ? null : truthy(a.final), finalAfter: truthy(a.finalAfter), updatedAt: a.updatedAt || '' };
 }
 function publicUpdate(u) { var p; try { p = JSON.parse(u.photoIds || '[]'); } catch (e) { p = []; } return { id: u.id, memberId: u.memberId, text: u.text || '', photoIds: p, createdAt: u.createdAt }; }
 function publicTalk(t) { return { id: t.id, memberId: t.memberId, kind: t.kind, text: t.text, refMemberId: t.refMemberId || '', createdAt: t.createdAt }; }
