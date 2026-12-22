@@ -26,7 +26,8 @@ npx --yes staticrypt@3.5.4 dist/plain.html -p "$DOKIKAI_PASS" --short -d dist/en
   --template-placeholder "合言葉" \
   --template-remember "この端末で合言葉を覚える" \
   --template-error "合言葉が違います" \
-  --template-color-primary "#ff5a4e" >/dev/null
+  --template-color-primary "#ff5a4e" \
+  --template-color-secondary "#fff1ef" >/dev/null
 node -e '
 const fs=require("fs");let h=fs.readFileSync("dist/enc/plain.html","utf8");
 h=h.replace(/<head>/i,"<head>\n<meta name=\"robots\" content=\"noindex, nofollow\">");
