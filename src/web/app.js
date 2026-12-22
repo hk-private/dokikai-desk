@@ -226,7 +226,7 @@
   $('save-me').onclick = function () {
     var body = { now: $('mnow').value.trim(), area: $('marea').value.trim(), bio: $('mbio').value.trim() };
     var e = CORE.validateProfile(body); if (e) return toast(e);
-    busy($('save-me'), call('saveProfile', body)).then(function (r) { if (r.ok) { S.me = r.me; load(); toast('保存しました'); } });
+    busy($('save-me'), call('saveProfile', body)).then(function (r) { if (r.ok) { S.me = r.me; S.members = r.members; S.talk = r.talk; toast('保存しました'); } });
   };
   $('mfile').onchange = function (e) {
     var files = [].slice.call(e.target.files || []).slice(0, CORE.LIMITS.photos);
@@ -243,7 +243,7 @@
     busy($('post-up'), call('postUpdate', { cid: upCid, text: t, photos: S.pending })).then(function (r) {
       if (!r.ok) return;
       upCid = newCid(); S.pending = []; $('mup').value = ''; $('mprev').innerHTML = ''; $('mfile').value = '';
-      load(); toast('載せました。トークにお知らせが出ます');
+      S.updates = r.updates; S.members = r.members; S.talk = r.talk; toast('載せました。トークにお知らせが出ます');
     });
   };
   $('logout').onclick = function () { token = ''; store.set(''); show('reg'); toast('この端末からログアウトしました'); };

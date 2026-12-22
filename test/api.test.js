@@ -105,6 +105,14 @@ T('answer types survive storage',()=>{
   const x=s.call('state',{token:a.token}).answers[0];
   assert.equal(x.skip,false);assert.equal(x.d1,1);assert.equal(x.final,false);assert.equal(x.finalAfter,false);assert.equal(typeof x.memberId,typeof s.call('state',{token:a.token}).me.id);
 });
+T('save returns what the screen needs',()=>{
+  const s=setup();const a=s.call('register',{name:'A',pin:'1111'});
+  const p=s.call('saveProfile',{token:a.token,now:'京都',area:'',bio:''});
+  assert.equal(p.members.find(m=>m.name==='A').now,'京都');assert.equal(p.talk.at(-1).kind,'notice');
+  const u=s.call('postUpdate',{token:a.token,cid:'u',text:'近況',photos:[]});
+  assert.equal(u.updates.length,1);assert.equal(u.talk.at(-1).text,'近況を載せました');assert.ok(u.members.length>=1);
+  assert.equal(JSON.stringify(p).includes('pinHash'),false);
+});
 T('unknown act',()=>{const s=setup();assert.equal(s.call('zzz',{}).ok,false)});
 
 }

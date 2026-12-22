@@ -21,36 +21,53 @@ function ss_() {
 function sheet_(name) { return ss_().getSheetByName(name); }
 function str_(v) { return v == null ? '' : String(v); }
 
+// 1回の操作の中では各シートを1回だけ読み、以後は手元の写しを使う（doPost の最初に reset）
 var SheetStore = {
+  cache: {},
+  reset: function () { this.cache = {}; },
+  load_: function (table) {
+    if (!this.cache[table]) {
+      var v = sheet_(table).getDataRange().getValues();
+      var h = (v[0] || []).map(str_);
+      this.cache[table] = { h: h, rows: v.slice(1).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = str_(r[i]); }); return o; }) };
+    }
+    return this.cache[table];
+  },
   all: function (table) {
-    var v = sheet_(table).getDataRange().getValues();
-    var h = v[0] || [];
-    return v.slice(1).map(function (r) { var o = {}; h.forEach(function (k, i) { o[k] = str_(r[i]); }); return o; });
+    return this.load_(table).rows.map(function (r) { var o = {}; for (var k in r) o[k] = r[k]; return o; });
   },
   insert: function (table, row) {
-    sheet_(table).appendRow(TABLES[table].map(function (k) { return str_(row[k]); }));
+    var c = this.load_(table), vals = TABLES[table].map(function (k) { return str_(row[k]); });
+    sheet_(table).appendRow(vals);
+    var o = {}; c.h.forEach(function (k, i) { o[k] = vals[TABLES[table].indexOf(k)] || ''; }); c.rows.push(o);
   },
   update: function (table, id, patch) {
-    var sh = sheet_(table), v = sh.getDataRange().getValues(), h = v[0];
-    for (var i = 1; i < v.length; i++) {
-      if (str_(v[i][0]) === str_(id)) {
-        var row = h.map(function (k, j) { return k in patch ? str_(patch[k]) : str_(v[i][j]); });
-        sh.getRange(i + 1, 1, 1, h.length).setValues([row]);
+    var c = this.load_(table);
+    for (var i = 0; i < c.rows.length; i++) {
+      if (str_(c.rows[i].id) === str_(id)) {
+        var r = c.rows[i];
+        for (var k in patch) if (c.h.indexOf(k) >= 0) r[k] = str_(patch[k]);
+        sheet_(table).getRange(i + 2, 1, 1, c.h.length).setValues([c.h.map(function (k) { return r[k]; })]);
         return;
       }
     }
   },
   remove: function (table, pred) {
-    var sh = sheet_(table), rows = this.all(table);
-    for (var i = rows.length - 1; i >= 0; i--) if (pred(rows[i])) sh.deleteRow(i + 2);
+    var c = this.load_(table), sh = sheet_(table);
+    for (var i = c.rows.length - 1; i >= 0; i--) if (pred(c.rows[i])) { sh.deleteRow(i + 2); c.rows.splice(i, 1); }
   },
   config: function () {
-    var v = sheet_('config').getDataRange().getValues(), c = {};
-    v.slice(1).forEach(function (r) { var k = str_(r[0]); if (!k) return; try { c[k] = JSON.parse(str_(r[1])); } catch (e) { c[k] = str_(r[1]); } });
-    return c;
+    if (!this.cache.__config) {
+      var v = sheet_('config').getDataRange().getValues(), c = {};
+      v.slice(1).forEach(function (r) { var k = str_(r[0]); if (!k) return; try { c[k] = JSON.parse(str_(r[1])); } catch (e) { c[k] = str_(r[1]); } });
+      this.cache.__config = c;
+    }
+    return JSON.parse(JSON.stringify(this.cache.__config));
   },
   lock: function (fn) {
     var l = LockService.getScriptLock(); l.waitLock(10000);
+    // 鍵を取る前に読んだのは config だけ。表の写しはここから作り直す
+    var cfg = this.cache.__config; this.reset(); if (cfg) this.cache.__config = cfg;
     try { return fn(); } finally { l.releaseLock(); }
   }
 };
@@ -76,6 +93,7 @@ var ENV = {
 
 function doPost(e) {
   var r;
+  SheetStore.reset();
   try { r = handle(JSON.parse(e.postData.contents), SheetStore, ENV); }
   catch (err) { console.log(err && err.stack); r = { ok: false, error: 'うまく保存できませんでした。もう一度お試しください' }; }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);

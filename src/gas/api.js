@@ -28,6 +28,9 @@ function publicAnswer(a) {
 function publicUpdate(u) { var p; try { p = JSON.parse(u.photoIds || '[]'); } catch (e) { p = []; } return { id: u.id, memberId: u.memberId, text: u.text || '', photoIds: p, createdAt: u.createdAt }; }
 function publicTalk(t) { return { id: t.id, memberId: t.memberId, kind: t.kind, text: t.text, refMemberId: t.refMemberId || '', createdAt: t.createdAt }; }
 
+function screenBits(store) { return { members: store.all('members').map(function (x) { return pick(x, PUBLIC_MEMBER); }), talk: store.all('talk').map(publicTalk).slice(-TALK_SHOWN) }; }
+function withBits(r, store) { var b = screenBits(store); r.members = b.members; r.talk = b.talk; return r; }
+
 function addNotice(store, env, m, text) {
   store.insert('talk', { id: nextId(store.all('talk')), memberId: m.id, cid: '', kind: 'notice', text: text, refMemberId: m.id, createdAt: env.now().toISOString() });
 }
@@ -84,12 +87,12 @@ var ACTIONS = {
     var e = CORE.validateProfile(req); if (e) return apiErr(e);
     var p = { now: String(req.now || '').trim(), area: String(req.area || '').trim(), bio: String(req.bio || '').trim() };
     var changed = p.now !== (m.now || '') || p.area !== (m.area || '') || p.bio !== (m.bio || '');
-    if (!changed) return { ok: true, me: pick(m, PUBLIC_MEMBER) };
+    if (!changed) return withBits({ ok: true, me: pick(m, PUBLIC_MEMBER) }, store);
     p.updatedAt = env.now().toISOString();
     store.update('members', m.id, p);
     addNotice(store, env, m, p.now && p.now !== (m.now || '') ? 'いまの居場所を『' + p.now + '』に更新しました' : 'プロフィールを更新しました');
     for (var k in p) m[k] = p[k];
-    return { ok: true, me: pick(m, PUBLIC_MEMBER) };
+    return withBits({ ok: true, me: pick(m, PUBLIC_MEMBER) }, store);
   },
   postUpdate: function (req, store, env, m) {
     var photos = req.photos || [], text = String(req.text || '');
@@ -98,11 +101,11 @@ var ACTIONS = {
     else if (text.length > CORE.LIMITS.update) return apiErr(CORE.LIMITS.update + '文字までです');
     for (var i = 0; i < photos.length; i++) if (String(photos[i]).length * 0.75 > CORE.LIMITS.photoBytes) return apiErr('写真が大きすぎます');
     var cid = String(req.cid || '');
-    if (cid && store.all('updates').some(function (u) { return u.memberId === m.id && u.cid === cid; })) return { ok: true, updates: store.all('updates').map(publicUpdate) };
+    if (cid && store.all('updates').some(function (u) { return u.memberId === m.id && u.cid === cid; })) return withBits({ ok: true, updates: store.all('updates').map(publicUpdate) }, store);
     var ids = photos.map(function (b) { return env.savePhoto(b); });
     store.insert('updates', { id: nextId(store.all('updates')), memberId: m.id, cid: cid, text: text.trim(), photoIds: JSON.stringify(ids), createdAt: env.now().toISOString() });
     addNotice(store, env, m, '近況を載せました');
-    return { ok: true, updates: store.all('updates').map(publicUpdate) };
+    return withBits({ ok: true, updates: store.all('updates').map(publicUpdate) }, store);
   },
   postTalk: function (req, store, env, m) {
     var e = CORE.validateText(req.text, CORE.LIMITS.talk); if (e) return apiErr(e);

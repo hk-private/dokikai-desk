@@ -3,12 +3,12 @@ const test=require('node:test'),assert=require('node:assert');
 const {execSync}=require('node:child_process');const fs=require('node:fs');const vm=require('node:vm');const crypto=require('node:crypto');
 execSync('bash tools/build-gas.sh',{cwd:__dirname+'/..'});
 const code=fs.readFileSync(__dirname+'/../dist/apps-script.gs','utf8');
-function fakeSheet(name){const d=[];return{name,d,
+function fakeSheet(name){const d=[];const o={reads:0,name,d,
   getName:()=>name,getLastRow:()=>d.length,getLastColumn:()=>d[0]?d[0].length:0,
-  getDataRange:()=>({getValues:()=>d.map(r=>r.map(v=>v==null?'':String(v)))}),
+  getDataRange:()=>{o.reads++;return {getValues:()=>d.map(r=>r.map(v=>v==null?'':String(v)))}},
   appendRow:r=>{d.push(r.map(v=>v==null?'':String(v)))},
   getRange:(r,c,nr,nc)=>({setValues:v=>{for(let i=0;i<v.length;i++)for(let j=0;j<v[i].length;j++){(d[r-1+i]=d[r-1+i]||[])[c-1+j]=String(v[i][j]??'')}},setNumberFormat:()=>{}}),
-  deleteRow:r=>{d.splice(r-1,1)},setFrozenRows:()=>{}}}
+  deleteRow:r=>{d.splice(r-1,1)},setFrozenRows:()=>{}};return o}
 function env(){const sheets={};const props={};const files={};let n=0;
   const ss={getSheetByName:k=>sheets[k]||null,insertSheet:k=>(sheets[k]=fakeSheet(k)),getId:()=>'SS',getSheets:()=>Object.values(sheets),deleteSheet:()=>{}};
   const g={
@@ -44,4 +44,26 @@ test('bundle: setup, key, register, state, photo, delete',()=>{
 });
 test('bundle: broken json gives friendly error',()=>{
   const {g}=env();g.setup();const r=JSON.parse(g.doPost({postData:{contents:'{'}}).s);assert.equal(r.ok,false);assert.match(r.error,/もう一度/);
+});
+
+test('bundle: each sheet is read at most once per request',()=>{
+  const {g,sheets}=env();g.setup();g.setKeyHash_(sha('pw'));const K=sha('pw');
+  const r=post(g,{act:'register',key:K,name:'A',pin:'1234'});
+  for(const [act,body] of [['postTalk',{cid:'c1',text:'hi'}],['saveProfile',{now:'京都',area:'',bio:''}],['postUpdate',{cid:'u1',text:'x',photos:[]}],['state',{}],['saveAnswer',{d1:1,d2:4}],['deleteMe',{}]]){
+    for(const s of Object.values(sheets))s.reads=0;
+    const x=post(g,{act,key:K,token:r.token,...body});assert.equal(x.ok,true,act+':'+x.error);
+    for(const s of Object.values(sheets))assert.ok(s.reads<=1,act+' read '+s.name+' '+s.reads+' times');
+  }
+});
+test('bundle: data stays consistent across requests with caching',()=>{
+  const {g}=env();g.setup();g.setKeyHash_(sha('pw'));const K=sha('pw');
+  const a=post(g,{act:'register',key:K,name:'A',pin:'1234'});const b=post(g,{act:'register',key:K,name:'B',pin:'1234'});
+  post(g,{act:'postTalk',key:K,token:a.token,cid:'1',text:'one'});post(g,{act:'postTalk',key:K,token:b.token,cid:'2',text:'two'});
+  post(g,{act:'saveProfile',key:K,token:a.token,now:'X',area:'',bio:''});
+  const st=post(g,{act:'state',key:K,token:b.token});
+  assert.deepEqual(st.talk.map(t=>t.text),['one','two','いまの居場所を『X』に更新しました']);
+  assert.deepEqual(st.talk.map(t=>Number(t.id)),[1,2,3]);
+  assert.equal(st.members.find(m=>m.name==='A').now,'X');
+  post(g,{act:'deleteMe',key:K,token:a.token});
+  const st2=post(g,{act:'state',key:K,token:b.token});assert.deepEqual(st2.talk.map(t=>t.text),['two']);assert.equal(st2.members.length,1);
 });
