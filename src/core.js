@@ -1,4 +1,6 @@
 // 同期会デスク 共通処理（Apps Script と画面の両方で使う）
+var OPTION_LABELS = { 1: '参加できる', 2: '前向きに予定を調整する', 3: '調整はするが可能性は低め', 4: '参加できない' };
+var OPTION_MARKS = { 1: '①', 2: '②', 3: '③', 4: '④' };
 var LIMITS = { talk: 500, update: 2000, photos: 4, photoBytes: 1500000 };
 
 function normalizeName(s) {
@@ -82,4 +84,4 @@ function isNew(iso, now) {
   return !isNaN(t) && now.getTime() - t <= 7 * 864e5;
 }
 
-if (typeof module !== 'undefined') module.exports = { tally: tally, listMembers: listMembers, isNew: isNew, LIMITS: LIMITS, normalizeName: normalizeName, validateName: validateName, validatePin: validatePin, validateText: validateText, validateAnswer: validateAnswer, validateProfile: validateProfile, hashPin: hashPin };
+if (typeof module !== 'undefined') module.exports = { OPTION_LABELS: OPTION_LABELS, OPTION_MARKS: OPTION_MARKS, tally: tally, listMembers: listMembers, isNew: isNew, LIMITS: LIMITS, normalizeName: normalizeName, validateName: validateName, validatePin: validatePin, validateText: validateText, validateAnswer: validateAnswer, validateProfile: validateProfile, hashPin: hashPin };

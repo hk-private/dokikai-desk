@@ -128,6 +128,52 @@ var ACTIONS = {
   }
 };
 
+// 幹事あてのまとめ（since 以降の動き＋いまの集計）。data は各シートの行と config
+function buildDigest(data, since) {
+  var cfg = data.config || {}, dates = cfg.dates || [];
+  var name = {}; (data.members || []).forEach(function (m) { name[String(m.id)] = m.name; });
+  var after = function (t) { return t && String(t) > since; };
+  var answers = (data.answers || []).filter(function (a) { return name[String(a.memberId)]; }).map(publicAnswer);
+  var newMembers = (data.members || []).filter(function (m) { return after(m.createdAt); });
+  var newAnswers = answers.filter(function (a) { return after(a.updatedAt); });
+  var prof = {};
+  (data.members || []).forEach(function (m) { if (after(m.updatedAt)) prof[String(m.id)] = 1; });
+  (data.updates || []).forEach(function (u) { if (after(u.createdAt) && name[String(u.memberId)]) prof[String(u.memberId)] = 1; });
+  var talkNew = (data.talk || []).filter(function (t) { return t.kind === 'msg' && after(t.createdAt); }).length;
+  var profNames = Object.keys(prof).map(function (id) { return name[id]; });
+  var changed = !!(newMembers.length || newAnswers.length || profNames.length || talkNew);
+  var choice = function (a, d) {
+    var v = a[d.id]; if (!v) return '';
+    return '  ' + d.label + '：' + CORE.OPTION_MARKS[v] + ' ' + CORE.OPTION_LABELS[v] + (a[d.id + 'when'] ? '（結論は' + a[d.id + 'when'] + '）' : '');
+  };
+  var L = [(cfg.title || '同期会') + ' の動き（前回のお知らせ以降）', ''];
+  if (newMembers.length) L.push('■新しく登録：' + newMembers.map(function (m) { return m.name; }).join('、'));
+  if (newAnswers.length) {
+    L.push('■回答した・変えた：' + newAnswers.map(function (a) { return name[String(a.memberId)]; }).join('、'));
+    newAnswers.forEach(function (a) {
+      L.push(' ' + name[String(a.memberId)]);
+      if (a.skip) L.push('  今回は見送り'); else dates.forEach(function (d) { var c = choice(a, d); if (c) L.push(c); });
+      if (a.comment) L.push('  ひとこと：' + a.comment);
+    });
+  }
+  if (profNames.length) L.push('■プロフィール・近況を更新：' + profNames.join('、'));
+  if (talkNew) L.push('■トークの新着 ' + talkNew + '件');
+  var go = answers.filter(function (a) { return !a.skip; });
+  L.push('', '― いまの集計 ―', '登録 ' + (data.members || []).length + '人／回答 ' + answers.length + '人／今回は見送り ' + (answers.length - go.length) + '人');
+  dates.forEach(function (d) {
+    L.push(d.label + '：' + [1, 2, 3, 4].map(function (k) { return CORE.OPTION_MARKS[k] + go.filter(function (a) { return a[d.id] === k; }).length; }).join(' '));
+  });
+  [2, 3].forEach(function (k) {
+    var w = [];
+    go.forEach(function (a) { dates.forEach(function (d) { if (a[d.id] === k) w.push(name[String(a.memberId)] + '（' + d.label + '、' + a[d.id + 'when'] + '）'); }); });
+    if (w.length) L.push(CORE.OPTION_MARKS[k] + ' 結論待ち：' + w.join('／'));
+  });
+  if (cfg.decided) L.push('', '開催日：' + ((dates.filter(function (d) { return d.id === cfg.decided; })[0] || {}).label || cfg.decided) + '（最終の出欠に切り替え済み）');
+  L.push('', 'https://hk-private.github.io/dokikai-desk/');
+  var subject = '【同期会デスク】' + (changed ? '新しい動き（' + [newMembers.length && '登録' + newMembers.length, newAnswers.length && '回答' + newAnswers.length, profNames.length && '更新' + profNames.length, talkNew && 'トーク' + talkNew].filter(Boolean).join('・') + '）' : '動きなし');
+  return { changed: changed, subject: subject, body: L.join('\n') };
+}
+
 var OPEN_ACTIONS = { register: 1, login: 1 };
 
 function handle(req, store, env) {
@@ -144,4 +190,4 @@ function handle(req, store, env) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { handle: handle };
+if (typeof module !== 'undefined') module.exports = { handle: handle, buildDigest: buildDigest };

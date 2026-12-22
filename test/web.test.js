@@ -17,3 +17,14 @@ test('talkHTML marks own messages across id types',()=>{
 test('talkHTML skips rows of deleted members',()=>{
   assert.equal(W.talkHTML([{id:1,memberId:9,kind:'msg',text:'x',createdAt:''}],{},1),'');
 });
+
+test('unreadCounts counts others\' new items since last seen',()=>{
+  const S={me:{id:'1'},
+    talk:[{id:'1',memberId:'2'},{id:'2',memberId:'1'},{id:'3',memberId:'2'},{id:'4',memberId:'3'}],
+    answers:[{memberId:'2',updatedAt:'2026-12-22T10:00:00Z'},{memberId:'1',updatedAt:'2026-12-22T12:00:00Z'},{memberId:'3',updatedAt:'2026-12-20T00:00:00Z'}],
+    members:[{id:'1',name:'A',now:'x',area:'',bio:'',updatedAt:'2026-12-22T12:00:00Z'},{id:'2',name:'B',now:'y',area:'',bio:'',updatedAt:'2026-12-22T11:00:00Z'},{id:'3',name:'C',now:'z',area:'',bio:'',updatedAt:'2026-12-01T00:00:00Z'}],
+    updates:[{memberId:'3',createdAt:'2026-12-22T09:00:00Z'}]};
+  const seen={talk:'1',sched:'2026-12-21T00:00:00Z',list:'2026-12-21T00:00:00Z'};
+  assert.deepEqual(W.unreadCounts(S,seen),{talk:2,sched:1,list:2});
+  assert.deepEqual(W.unreadCounts(S,{}),{talk:0,sched:0,list:0});
+});

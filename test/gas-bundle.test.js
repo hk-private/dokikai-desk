@@ -11,7 +11,7 @@ function fakeSheet(name){const d=[];const o={reads:0,name,d,
   deleteRow:r=>{d.splice(r-1,1)},setFrozenRows:()=>{}};return o}
 function env(){const sheets={};const props={};const files={};let n=0;
   const ss={getSheetByName:k=>sheets[k]||null,insertSheet:k=>(sheets[k]=fakeSheet(k)),getId:()=>'SS',getSheets:()=>Object.values(sheets),deleteSheet:()=>{}};
-  const g={
+  const g={};Object.assign(g,{
     SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:()=>ss,getUi:()=>({createMenu:()=>({addItem(){return this},addToUi(){}})})},
     PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>{props[k]=v}})},
     LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
@@ -20,8 +20,12 @@ function env(){const sheets={};const props={};const files={};let n=0;
       base64Decode:s=>[...Buffer.from(s,'base64')],newBlob:(b,t,nm)=>({b,t,nm})},
     DriveApp:{createFolder:nm=>({getId:()=>'F'}),getFolderById:()=>({createFile:b=>{const id='P'+(++n);files[id]={trashed:false};return{getId:()=>id,setSharing(){}}}}),
       getFileById:id=>({setTrashed:t=>{files[id].trashed=t}}),Access:{ANYONE_WITH_LINK:1},Permission:{VIEW:1}},
+    __mail:[],__triggers:[],
+    MailApp:{sendEmail:(to,sub,body)=>g.__mail.push({to,sub,body})},
+    Session:{getEffectiveUser:()=>({getEmail:()=>'kobahim@gmail.com'})},
+    ScriptApp:{getProjectTriggers:()=>g.__triggers,deleteTrigger:t=>{g.__triggers=g.__triggers.filter(x=>x!==t)},newTrigger:fn=>{const t={fn,getHandlerFunction:()=>fn};const b={timeBased:()=>b,everyDays:d=>{t.days=d;return b},atHour:h=>{t.hour=h;return b},inTimezone:z=>{t.tz=z;return b},create:()=>{g.__triggers.push(t);return t}};return b}},
     ContentService:{MimeType:{JSON:1,TEXT:2},createTextOutput:s=>({s,setMimeType(){return this}})},
-    console};
+    console});
   g.globalThis=g;vm.createContext(g);vm.runInContext(code,g);return {g,sheets,props,files}}
 const sha=s=>crypto.createHash('sha256').update(s,'utf8').digest('hex');
 function post(g,body){return JSON.parse(g.doPost({postData:{contents:JSON.stringify(body)}}).s)}
@@ -66,4 +70,18 @@ test('bundle: data stays consistent across requests with caching',()=>{
   assert.equal(st.members.find(m=>m.name==='A').now,'X');
   post(g,{act:'deleteMe',key:K,token:a.token});
   const st2=post(g,{act:'state',key:K,token:b.token});assert.deepEqual(st2.talk.map(t=>t.text),['two']);assert.equal(st2.members.length,1);
+});
+
+test('bundle: daily digest to the organizer',()=>{
+  const {g}=env();g.setup();g.setKeyHash_(sha('pw'));const K=sha('pw');
+  g.setupDigest_();
+  assert.equal(g.__triggers.length,1);assert.equal(g.__triggers[0].fn,'sendDigest');assert.equal(g.__triggers[0].hour,7);assert.equal(g.__triggers[0].tz,'Asia/Tokyo');
+  g.setupDigest_();assert.equal(g.__triggers.length,1);
+  g.sendDigest();assert.equal(g.__mail.length,0);
+  const until=Date.now()+3;while(Date.now()<until){} // 同じミリ秒に重ならないように
+  const r=post(g,{act:'register',key:K,name:'小林 博喜',pin:'1234'});
+  post(g,{act:'saveAnswer',key:K,token:r.token,d1:2,d1when:'1月中旬',d2:4});
+  g.sendDigest();assert.equal(g.__mail.length,1);
+  assert.equal(g.__mail[0].to,'kobahim@gmail.com');assert.match(g.__mail[0].sub,/同期会デスク/);assert.match(g.__mail[0].body,/新しく登録：小林 博喜/);
+  g.sendDigest();assert.equal(g.__mail.length,1);
 });

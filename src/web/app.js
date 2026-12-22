@@ -18,12 +18,21 @@
     }).join('');
   }
 
-  if (typeof module !== 'undefined') { module.exports = { esc: esc, fmtDate: fmtDate, photoUrl: photoUrl, newCid: newCid, talkHTML: talkHTML }; return; }
+  // 前回見てから増えた、ほかの人の動きの数（seen にない種類は 0）
+  function unreadCounts(S, seen) {
+    var me = String(S.me && S.me.id), r = { talk: 0, sched: 0, list: 0 };
+    if (seen.talk != null) r.talk = (S.talk || []).filter(function (t) { return Number(t.id) > Number(seen.talk) && String(t.memberId) !== me; }).length;
+    if (seen.sched) r.sched = (S.answers || []).filter(function (a) { return String(a.memberId) !== me && a.updatedAt > seen.sched; }).length;
+    if (seen.list) r.list = CORE.listMembers(S.members || [], S.updates || [], 'new').filter(function (m) { return String(m.id) !== me && m.lastAt > seen.list; }).length;
+    return r;
+  }
+
+  if (typeof module !== 'undefined') { module.exports = { unreadCounts: unreadCounts, esc: esc, fmtDate: fmtDate, photoUrl: photoUrl, newCid: newCid, talkHTML: talkHTML }; return; }
   if (typeof document === 'undefined') return;
 
   // ---- ここから画面 ----
   var CFG = root.DOKIKAI || {};
-  var OPTS = [{ k: 1, m: '①', t: '参加できる', c: 'var(--ok)' }, { k: 2, m: '②', t: '前向きに予定を調整する', c: 'var(--sky)' }, { k: 3, m: '③', t: '調整はするが可能性は低め', c: 'var(--mid)' }, { k: 4, m: '④', t: '参加できない', c: 'var(--low)' }];
+  var OPTS = [[1, 'var(--ok)'], [2, 'var(--sky)'], [3, 'var(--mid)'], [4, 'var(--low)']].map(function (x) { return { k: x[0], m: CORE.OPTION_MARKS[x[0]], t: CORE.OPTION_LABELS[x[0]], c: x[1] }; });
   var S = { config: null, me: null, members: [], answers: [], updates: [], talk: [], sort: 'new', tab: 'sched', pending: [], timer: null };
   var $ = function (i) { return document.getElementById(i); };
   var store = {
@@ -31,6 +40,24 @@
     set: function (t) { try { t ? localStorage.setItem('dokikai.token', t) : localStorage.removeItem('dokikai.token'); } catch (e) { } }
   };
   var token = store.get();
+  var seenStore = {
+    get: function () { try { return JSON.parse(localStorage.getItem('dokikai.seen') || '{}'); } catch (e) { return {}; } },
+    set: function (v) { try { localStorage.setItem('dokikai.seen', JSON.stringify(v)); } catch (e) { } }
+  };
+  var seen = seenStore.get();
+  function lastTalkId() { return S.talk.length ? S.talk[S.talk.length - 1].id : 0; }
+  function markSeen(tab) {
+    var now = new Date().toISOString();
+    if (tab === 'talk') seen.talk = lastTalkId();
+    if (tab === 'sched') seen.sched = now;
+    if (tab === 'list' || tab === 'prof') seen.list = now;
+    seenStore.set(seen); drawBadges();
+  }
+  function drawBadges() {
+    if (!S.me) return;
+    var u = unreadCounts(S, seen);
+    ['sched', 'list', 'talk'].forEach(function (k) { var b = $('b-' + k); if (b) { b.textContent = u[k] > 99 ? '99+' : u[k]; b.hidden = !u[k]; } });
+  }
 
   function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('on'); }, 2600); }
   function show(s) { document.querySelectorAll('.screen').forEach(function (e) { e.classList.toggle('on', e.id === 's-' + s); }); }
@@ -61,6 +88,7 @@
       S.config = r.config; S.me = r.me; S.members = r.members; S.answers = r.answers; S.updates = r.updates; S.talk = r.talk;
       $('who').textContent = S.me.name + ' さんとして使っています';
       $('hsub').textContent = '研修医同期の集まり ' + (S.config.title || '');
+      if (seen.talk == null) { seen = { talk: lastTalkId(), sched: new Date().toISOString(), list: new Date().toISOString() }; seenStore.set(seen); }
       show('app'); setTab(S.tab);
     });
   }
@@ -148,7 +176,7 @@
   // ---- トーク ----
   function drawTalk() { var tk = $('talk'); tk.innerHTML = talkHTML(S.talk, byId(), S.me.id); tk.scrollTop = tk.scrollHeight; }
   function pollTalk() {
-    if (S.tab !== 'talk' || document.hidden) return;
+    if (!S.me || document.hidden) return;
     var last = S.talk.length ? S.talk[S.talk.length - 1].id : 0;
     call('talkSince', { afterId: last }).then(function (r) {
       if (!r.ok || !r.talk.length) return;
@@ -156,6 +184,7 @@
       S.members = r.members; S.talk = S.talk.concat(r.talk);
       tk.innerHTML = talkHTML(S.talk, byId(), S.me.id);
       if (atBottom) tk.scrollTop = tk.scrollHeight;
+      if (S.tab === 'talk') markSeen('talk'); else drawBadges();
     });
   }
 
@@ -181,6 +210,7 @@
     document.querySelectorAll('.tabs button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.t === t || (t === 'prof' && b.dataset.t === 'list')); });
     window.scrollTo(0, 0);
     if (t === 'sched') drawSched(); if (t === 'list') drawList(); if (t === 'talk') drawTalk();
+    markSeen(t);
     if (t === 'me') { $('mnow').value = S.me.now || ''; $('marea').value = S.me.area || ''; $('mbio').value = S.me.bio || ''; }
   }
 
@@ -246,17 +276,27 @@
       S.updates = r.updates; S.members = r.members; S.talk = r.talk; toast('載せました。トークにお知らせが出ます');
     });
   };
-  $('logout').onclick = function () { token = ''; store.set(''); show('reg'); toast('この端末からログアウトしました'); };
+  $('logout').onclick = function () { token = ''; store.set(''); seen = {}; seenStore.set(seen); show('reg'); toast('この端末からログアウトしました'); };
   $('del-me').onclick = function () { $('dlg').classList.add('on'); };
   $('dlg-no').onclick = function () { $('dlg').classList.remove('on'); };
   $('dlg-yes').onclick = function () {
     busy($('dlg-yes'), call('deleteMe')).then(function (r) {
       $('dlg').classList.remove('on'); if (!r.ok) return;
-      token = ''; store.set(''); show('reg'); toast('すべて消しました');
+      token = ''; store.set(''); seen = {}; seenStore.set(seen); show('reg'); toast('すべて消しました');
     });
   };
   setInterval(pollTalk, 30000);
-  document.addEventListener('visibilitychange', pollTalk);
+  var lastRefresh = Date.now();
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden || !token || !S.me || Date.now() - lastRefresh < 60000) return;
+    lastRefresh = Date.now();
+    call('state').then(function (r) {
+      if (!r.ok) return;
+      S.members = r.members; S.answers = r.answers; S.updates = r.updates; S.talk = r.talk;
+      if (S.tab === 'talk') drawTalk(); else if (S.tab === 'sched') drawSum(); else if (S.tab === 'list') drawList();
+      markSeen(S.tab);
+    });
+  });
 
   if (token) load(); else show('reg');
 })(typeof globalThis !== 'undefined' ? globalThis : this);

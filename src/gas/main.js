@@ -140,6 +140,29 @@ function setKey() {
   ui.alert('合言葉を登録しました');
 }
 
+// 幹事あてのまとめメール（毎朝7時。新しい動きがある日だけ送る）
+function sendDigest() {
+  var props = PropertiesService.getScriptProperties();
+  var now = new Date().toISOString(), since = props.getProperty('LAST_DIGEST') || '1970-01-01T00:00:00.000Z';
+  SheetStore.reset();
+  var data = { config: SheetStore.config(), members: SheetStore.all('members'), answers: SheetStore.all('answers'), updates: SheetStore.all('updates'), talk: SheetStore.all('talk') };
+  var d = buildDigest(data, since);
+  if (d.changed) MailApp.sendEmail(Session.getEffectiveUser().getEmail(), d.subject, d.body);
+  props.setProperty('LAST_DIGEST', now);
+}
+
+function setupDigest_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sendDigest') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sendDigest').timeBased().everyDays(1).atHour(7).inTimezone('Asia/Tokyo').create();
+  if (!PropertiesService.getScriptProperties().getProperty('LAST_DIGEST')) PropertiesService.getScriptProperties().setProperty('LAST_DIGEST', new Date().toISOString());
+}
+
+// スプレッドシートのメニューから実行する
+function setupDigest() {
+  setupDigest_();
+  SpreadsheetApp.getUi().alert('毎朝7時ごろ、新しい動きがあった日だけ ' + Session.getEffectiveUser().getEmail() + ' にまとめメールを送ります');
+}
+
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('同期会デスク').addItem('最初の準備', 'setup').addItem('合言葉を登録', 'setKey').addToUi();
+  SpreadsheetApp.getUi().createMenu('同期会デスク').addItem('最初の準備', 'setup').addItem('合言葉を登録', 'setKey').addItem('毎日のまとめメールを設定', 'setupDigest').addItem('まとめメールを今すぐ送る', 'sendDigest').addToUi();
 }

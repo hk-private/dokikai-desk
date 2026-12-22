@@ -116,3 +116,19 @@ T('save returns what the screen needs',()=>{
 T('unknown act',()=>{const s=setup();assert.equal(s.call('zzz',{}).ok,false)});
 
 }
+
+test('buildDigest summarises what changed for the organizer',()=>{
+  const {buildDigest}=require('../src/gas/api.js');
+  const cfg={dates:[{id:'d1',label:'2/13(土)'},{id:'d2',label:'2/20(土)'}],whenOptions:['1月上旬','1月中旬'],title:'2027年 同期会'};
+  const data={config:cfg,
+    members:[{id:'1',name:'A',createdAt:'2026-12-22T01:00:00Z',updatedAt:''},{id:'2',name:'B',createdAt:'2026-12-01T00:00:00Z',updatedAt:'2026-12-22T02:00:00Z'},{id:'3',name:'C',createdAt:'2026-12-01T00:00:00Z',updatedAt:''}],
+    answers:[{memberId:'1',skip:'false',d1:'2',d1when:'1月中旬',d2:'1',d2when:'',updatedAt:'2026-12-22T03:00:00Z'},{memberId:'3',skip:'true',updatedAt:'2026-12-01T00:00:00Z'}],
+    updates:[{memberId:'2',createdAt:'2026-12-22T04:00:00Z'}],
+    talk:[{id:'1',kind:'msg',createdAt:'2026-12-21T00:00:00Z'},{id:'2',kind:'msg',createdAt:'2026-12-22T05:00:00Z'},{id:'3',kind:'notice',createdAt:'2026-12-22T05:00:00Z'}]};
+  const d=buildDigest(data,'2026-12-22T00:00:00Z');
+  assert.equal(d.changed,true);
+  assert.match(d.subject,/同期会デスク/);
+  for(const w of['新しく登録：A','回答した・変えた：A','2/13(土)：② 前向きに予定を調整する（結論は1月中旬）','登録 3人','回答 2人','今回は見送り 1人','② 結論待ち：A（2/13(土)、1月中旬）','プロフィール・近況を更新：B','トークの新着 1件'])
+    assert.ok(d.body.includes(w),w);
+  const none=buildDigest(data,'2026-12-23T00:00:00Z');assert.equal(none.changed,false);
+});

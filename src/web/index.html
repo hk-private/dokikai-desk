@@ -62,15 +62,16 @@ textarea{min-height:96px;resize:vertical}
 <style>
 .tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
 .tabs button{min-height:44px;border:0;border-radius:12px;background:var(--card);font-weight:700;font-size:14px;line-height:1.2;padding:4px}
+.tabs button{position:relative}.badge{position:absolute;top:-6px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--acc);color:#fff;font-size:12px;line-height:20px;font-weight:700}.badge[hidden]{display:none}
 .tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .who{font-size:14px;color:var(--sub);margin:4px 0 0}
 </style>
 <section class="screen" id="s-app">
 <p class="who" id="who"></p>
 <nav class="tabs" role="tablist">
-<button role="tab" data-t="sched" aria-selected="true">同期会<br>日程・出欠</button>
-<button role="tab" data-t="list" aria-selected="false">みんな</button>
-<button role="tab" data-t="talk" aria-selected="false">トーク</button>
+<button role="tab" data-t="sched" aria-selected="true">同期会<br>日程・出欠<b class="badge" id="b-sched" hidden></b></button>
+<button role="tab" data-t="list" aria-selected="false">みんな<b class="badge" id="b-list" hidden></b></button>
+<button role="tab" data-t="talk" aria-selected="false">トーク<b class="badge" id="b-talk" hidden></b></button>
 <button role="tab" data-t="me" aria-selected="false">わたし</button>
 </nav>
 
