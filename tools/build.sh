@@ -32,5 +32,6 @@ node -e '
 const fs=require("fs");let h=fs.readFileSync("dist/enc/plain.html","utf8");
 h=h.replace(/<head>/i,"<head>\n<meta name=\"robots\" content=\"noindex, nofollow\">");
 h=h.replace(/<html[^>]*>/i,"<html lang=\"ja\">");
+h=h.replace("<p class=\"staticrypt-title\">第一日赤研修医同期会デスク</p>","<p class=\"staticrypt-title\">第一日赤研修医<br>同期会デスク</p>");
 fs.writeFileSync(process.argv[1],h);' "$OUT"
 echo "作成: $OUT"

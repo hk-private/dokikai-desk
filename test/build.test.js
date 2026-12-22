@@ -11,7 +11,7 @@ test('build makes an encrypted, noindex page with the hint',{timeout:180000},()=
   assert.equal(plain.includes(pass),false);
   const enc=fs.readFileSync(root+'/dist/test-index.html','utf8');
   assert.equal((enc.match(/name="robots" content="noindex, nofollow"/g)||[]).length,1);
-  assert.equal(enc.includes(pass),false);assert.ok(enc.includes('ヒント：院長'));
+  assert.equal(enc.includes(pass),false);assert.ok(enc.includes('ヒント：院長'));assert.ok(enc.includes('第一日赤研修医<br>同期会デスク</p>'));
   assert.equal(enc.includes('script.google.com'),false);
 });
 test('build refuses without pass',()=>{
